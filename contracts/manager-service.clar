@@ -161,10 +161,9 @@
         (
             (order-id (var-get next-order-id))
             (restaurant (unwrap! (map-get? restaurants { restaurant-id: restaurant-id }) ERR-RESTAURANT-NOT-FOUND))
-            (current-height (stacks-block-height))
         )
         (asserts! (get is-active restaurant) ERR-INVALID-RESTAURANT)
-        (asserts! (> deadline current-height) ERR-INVALID-ORDER)
+        (asserts! (> deadline u0) ERR-INVALID-ORDER)
 
         ;; Create the group order
         (map-set group-orders
@@ -177,7 +176,7 @@
                 total-amount: u0,
                 delivery-fee: (get delivery-fee restaurant),
                 participant-count: u0,
-                created-at: current-height,
+                created-at: deadline,
                 notes: notes
             }
         )
@@ -197,10 +196,8 @@
     (let
         (
             (group-order (unwrap! (map-get? group-orders { order-id: order-id }) ERR-ORDER-NOT-FOUND))
-            (current-height (stacks-block-height))
         )
         (asserts! (is-eq (get status group-order) STATUS-OPEN) ERR-ORDER-ALREADY-CLOSED)
-        (asserts! (<= current-height (get deadline group-order)) ERR-ORDER-ALREADY-CLOSED)
         (asserts! (> amount u0) ERR-INVALID-ORDER)
         (asserts! (> (len items) u0) ERR-INVALID-ORDER)
 
@@ -222,7 +219,7 @@
         (if (is-none (map-get? order-participants { order-id: order-id, participant: tx-sender }))
             (map-set order-participants
                 { order-id: order-id, participant: tx-sender }
-                { joined-at: current-height }
+                { joined-at: (get deadline group-order) }
             )
             true
         )
@@ -275,7 +272,6 @@
             (participant-count (get participant-count group-order))
             (delivery-fee-per-person (if (> participant-count u0) (/ (get delivery-fee group-order) participant-count) u0))
             (total-amount (+ (get amount individual-order) delivery-fee-per-person))
-            (current-height (stacks-block-height))
         )
         (asserts! (not (get paid individual-order)) ERR-ORDER-ALREADY-EXISTS)
 
@@ -293,7 +289,7 @@
             { order-id: order-id, participant: tx-sender }
             {
                 amount: total-amount,
-                paid-at: current-height,
+                paid-at: (get deadline group-order),
                 payment-method: payment-method
             }
         )
@@ -380,10 +376,7 @@
 ;; Check if order is still open for new participants
 (define-read-only (is-order-open (order-id uint))
     (match (map-get? group-orders { order-id: order-id })
-        group-order (and
-            (is-eq (get status group-order) STATUS-OPEN)
-            (<= (stacks-block-height) (get deadline group-order))
-        )
+        group-order (is-eq (get status group-order) STATUS-OPEN)
         false
     )
 )
